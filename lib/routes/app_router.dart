@@ -16,6 +16,7 @@ import 'package:sipekatbc/features/education/presentation/pages/article_detail_p
 import 'package:sipekatbc/features/education/presentation/pages/create_article_page.dart';
 
 import 'package:sipekatbc/features/maps/presentasion/pages/maps_page.dart';
+import 'package:sipekatbc/features/profile/presentation/pages/bookmarked_articles_page.dart';
 import 'package:sipekatbc/features/profile/presentation/pages/riwayat_bacaan_page.dart';
 import 'package:sipekatbc/features/profile/presentation/pages/tentang_sipekatbc_page.dart';
 import 'package:sipekatbc/features/profile/presentation/pages/terms_conditions_page.dart';
@@ -64,6 +65,10 @@ GoRouter createRouter(String initialRoute) {
       GoRoute(
         path: '/riwayat',
         builder: (context, state) => RiwayatBacaanPage(),
+      ),
+      GoRoute(
+        path: '/bookmarks',
+        builder: (context, state) => const BookmarkedArticlesPage(),
       ),
       GoRoute(
         path: '/tentang',

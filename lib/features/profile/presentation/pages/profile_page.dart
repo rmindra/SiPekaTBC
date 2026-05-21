@@ -228,7 +228,13 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _buildMenuList() {
     return Column(
       children: [
-        _buildMenuListItem(Icons.history, 'Riwayat Bacaan', () {}),
+        _buildMenuListItem(Icons.bookmark_outline, 'Bookmark Artikel', () {
+          context.push('/bookmarks');
+        }),
+        const SizedBox(height: 12),
+        _buildMenuListItem(Icons.history, 'Riwayat Bacaan', () {
+          context.push('/riwayat');
+        }),
         const SizedBox(height: 12),
         _buildMenuListItem(Icons.info_outline, 'Tentang SiPekaTBC', () {}),
         const SizedBox(height: 12),

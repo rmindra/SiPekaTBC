@@ -97,4 +97,83 @@ class ArticleRepository {
       'last_read_at': DateTime.now().toIso8601String(),
     }, onConflict: 'user_id,article_id');
   }
+
+  Future<bool> isBookmarked(String articleId) async {
+    final user = _client.auth.currentUser;
+
+    if (user == null) {
+      return false;
+    }
+
+    final res = await _client
+        .from('article_bookmarks')
+        .select('article_id')
+        .eq('user_id', user.id)
+        .eq('article_id', articleId);
+
+    return (res as List).isNotEmpty;
+  }
+
+  Future<bool> toggleBookmark(String articleId) async {
+    final user = _client.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('User tidak ditemukan');
+    }
+
+    final bookmarked = await isBookmarked(articleId);
+
+    if (bookmarked) {
+      await _client
+          .from('article_bookmarks')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('article_id', articleId);
+
+      return false;
+    }
+
+    await _client.from('article_bookmarks').insert({
+      'user_id': user.id,
+      'article_id': articleId,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+
+    return true;
+  }
+
+  Future<List<Article>> fetchBookmarkedArticles() async {
+    final user = _client.auth.currentUser;
+
+    if (user == null) {
+      return [];
+    }
+
+    final bookmarkRows = await _client
+        .from('article_bookmarks')
+        .select('article_id, created_at')
+        .eq('user_id', user.id)
+        .order('created_at', ascending: false);
+
+    final articleIds = <String>[];
+
+    for (final row in bookmarkRows as List) {
+      final data = row as Map<String, dynamic>;
+      final articleId = data['article_id'] as String?;
+
+      if (articleId != null) {
+        articleIds.add(articleId);
+      }
+    }
+
+    if (articleIds.isEmpty) {
+      return [];
+    }
+
+    final articles = await Future.wait(
+      articleIds.map((articleId) => fetchArticleById(articleId)),
+    );
+
+    return articles;
+  }
 }
