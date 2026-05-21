@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:sipekatbc/core/constants/app_colors.dart';
 import 'package:sipekatbc/features/education/data/article_repository.dart';
 import 'package:sipekatbc/features/education/data/models/article_model.dart';
+import 'package:sipekatbc/service/supabase_client.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class ArticleDetailPage extends StatefulWidget {
   final String articleId;
@@ -16,12 +18,79 @@ class ArticleDetailPage extends StatefulWidget {
 class _ArticleDetailPageState extends State<ArticleDetailPage> {
   final ArticleRepository _repository = ArticleRepository();
   late Future<Article> _articleFuture;
+  OverlayEntry? _messageOverlay;
+  bool _isBookmarked = false;
+  bool _isBookmarkLoading = true;
 
   @override
   void initState() {
     super.initState();
     _articleFuture = _repository.fetchArticleById(widget.articleId);
     _repository.markRead(widget.articleId);
+    _loadBookmarkStatus();
+  }
+
+  Future<void> _loadBookmarkStatus() async {
+    try {
+      final bookmarked = await _repository.isBookmarked(widget.articleId);
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _isBookmarked = bookmarked;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBookmarkLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleBookmark() async {
+    if (_isBookmarkLoading) {
+      return;
+    }
+
+    if (supabase.auth.currentUser == null) {
+      _showTopMessage('Silakan login dulu untuk bookmark artikel');
+      return;
+    }
+
+    setState(() {
+      _isBookmarkLoading = true;
+    });
+
+    try {
+      final bookmarked = await _repository.toggleBookmark(widget.articleId);
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _isBookmarked = bookmarked;
+      });
+
+      _showTopMessage(
+        bookmarked ? 'Artikel disimpan ke bookmark' : 'Bookmark dihapus',
+      );
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
+      _showTopMessage('Gagal menyimpan bookmark');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBookmarkLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -88,6 +157,24 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
           fontSize: 18,
         ),
       ),
+      actions: [
+        IconButton(
+          onPressed: supabase.auth.currentUser == null ? null : _toggleBookmark,
+          icon: _isBookmarkLoading
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(
+                  _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                  color: _isBookmarked
+                      ? AppColors.primaryGreen
+                      : AppColors.grayIcon,
+                ),
+          tooltip: _isBookmarked ? 'Hapus bookmark' : 'Simpan bookmark',
+        ),
+      ],
     );
   }
 
@@ -161,23 +248,129 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
   Widget _buildSourceLink(String url) {
     return Padding(
       padding: const EdgeInsets.only(top: 24),
-      child: RichText(
-        text: TextSpan(
-          style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
-          children: [
-            const TextSpan(text: 'Lihat artikel asli: '),
-            TextSpan(
-              text: url,
+      child: InkWell(
+        onTap: () => _openSourceUrl(url),
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: RichText(
+            text: TextSpan(
               style: const TextStyle(
-                color: AppColors.primaryGreen,
-                decoration: TextDecoration.underline,
-                fontWeight: FontWeight.w500,
+                fontSize: 14,
+                color: AppColors.textPrimary,
               ),
+              children: [
+                const TextSpan(text: 'Lihat artikel asli: '),
+                TextSpan(
+                  text: url,
+                  style: const TextStyle(
+                    color: AppColors.primaryGreen,
+                    decoration: TextDecoration.underline,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
+  }
+
+  Future<void> _openSourceUrl(String url) async {
+    final uri = Uri.tryParse(url);
+
+    if (uri == null) {
+      _showTopMessage('Link sumber tidak valid');
+      return;
+    }
+
+    final normalizedUri = uri.hasScheme ? uri : Uri.parse('https://$url');
+
+    final opened = await launchUrl(
+      normalizedUri,
+      mode: LaunchMode.externalApplication,
+    );
+
+    if (!opened && mounted) {
+      _showTopMessage('Tidak bisa membuka link sumber');
+    }
+  }
+
+  void _showTopMessage(String message) {
+    if (!mounted) {
+      return;
+    }
+
+    _messageOverlay?.remove();
+    _messageOverlay = null;
+
+    final overlay = Overlay.of(context);
+
+    final entry = OverlayEntry(
+      builder: (context) {
+        return Positioned(
+          top: MediaQuery.of(context).padding.top + 12,
+          left: 16,
+          right: 16,
+          child: Material(
+            color: Colors.transparent,
+            child: SafeArea(
+              bottom: false,
+              child: AnimatedOpacity(
+                opacity: 1,
+                duration: const Duration(milliseconds: 180),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1B5E20),
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.18),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline, color: Colors.white, size: 20),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          message,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    _messageOverlay = entry;
+    overlay.insert(entry);
+
+    Future.delayed(const Duration(seconds: 2), () {
+      if (!mounted) {
+        return;
+      }
+
+      entry.remove();
+      if (_messageOverlay == entry) {
+        _messageOverlay = null;
+      }
+    });
   }
 
   Widget _buildDate(DateTime createdAt) {
