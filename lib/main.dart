@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sipekatbc/service/supabase_client.dart';
 import 'package:sipekatbc/routes/app_router.dart';
 import 'core/utils/app_startup.dart';
@@ -14,7 +15,7 @@ void main() async {
 
   final initialRoute = await AppStartup.getInitialRoute();
 
-  runApp(MyApp(initialRoute: initialRoute));
+  runApp(ProviderScope(child: MyApp(initialRoute: initialRoute)));
 }
 
 class MyApp extends StatelessWidget {

@@ -151,7 +151,7 @@ class _EducationPageState extends State<EducationPage> {
           ),
         ],
       ),
-      floatingActionButton: _buildCenterFAB(),
+      floatingActionButton: _buildCenterFAB(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: _buildBottomNav(context),
     );
@@ -346,13 +346,13 @@ class _EducationPageState extends State<EducationPage> {
         article.category.toLowerCase().contains(query);
   }
 
-  Widget _buildCenterFAB() {
+  Widget _buildCenterFAB(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(top: 30),
       height: 65,
       width: 65,
       child: FloatingActionButton(
-        onPressed: () {},
+        onPressed: () => context.push('/chatbot'),
         backgroundColor: AppColors.primaryGreen,
         elevation: 4,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),

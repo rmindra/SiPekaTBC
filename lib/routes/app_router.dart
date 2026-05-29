@@ -10,6 +10,9 @@ import 'package:sipekatbc/features/auth/presentation/pages/reset_password_page.d
 import 'package:sipekatbc/features/home/presentation/pages/home_page.dart';
 import 'package:sipekatbc/features/profile/presentation/pages/profile_page.dart';
 
+// --- CHATBOT PAGE ---
+import 'package:sipekatbc/features/chatbot/presentation/pages/chatbot_page.dart';
+
 // --- EDUCATION PAGES ---
 import 'package:sipekatbc/features/education/presentation/pages/education_page.dart';
 import 'package:sipekatbc/features/education/presentation/pages/article_detail_page.dart';
@@ -45,6 +48,10 @@ GoRouter createRouter(String initialRoute) {
       GoRoute(
         path: '/profile',
         builder: (context, state) => const ProfilePage(),
+      ),
+      GoRoute(
+        path: '/chatbot',
+        builder: (context, state) => const ChatbotPage(),
       ),
       GoRoute(
         path: '/education',
