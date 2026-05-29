@@ -6,6 +6,48 @@ import 'package:sipekatbc/models/chat_message_model.dart';
 import 'package:sipekatbc/providers/chatbot_provider.dart';
 import 'package:intl/intl.dart';
 
+class _FaqQuickReplySection {
+  final String title;
+  final List<String> questions;
+
+  const _FaqQuickReplySection({required this.title, required this.questions});
+}
+
+const _faqQuickReplySections = [
+  _FaqQuickReplySection(
+    title: 'Kenali Gejala',
+    questions: [
+      'Apa saja gejala awal TBC?',
+      'Kapan batuk perlu dicurigai TBC?',
+      'Apakah TBC bisa tanpa batuk?',
+    ],
+  ),
+  _FaqQuickReplySection(
+    title: 'Cara Penularan',
+    questions: [
+      'TBC menular lewat apa?',
+      'Apakah TBC menular lewat sentuhan?',
+      'Siapa yang paling berisiko tertular TBC?',
+    ],
+  ),
+  _FaqQuickReplySection(
+    title: 'Mitos vs Fakta',
+    questions: [
+      'Apakah semua batuk lama itu TBC?',
+      'Benarkah TBC pasti menurun dari orang tua?',
+      'Apakah TBC bisa sembuh total?',
+    ],
+  ),
+  _FaqQuickReplySection(
+    title: 'Pencegahan',
+    questions: [
+      'Bagaimana cara mencegah TBC?',
+      'Apakah vaksin BCG bisa mencegah TBC?',
+      'Apa yang harus dilakukan jika kontak dengan pasien TBC?',
+    ],
+  ),
+];
+
 class ChatbotPage extends ConsumerStatefulWidget {
   const ChatbotPage({super.key});
 
@@ -62,41 +104,59 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
       appBar: _buildAppBar(context),
       body: Column(
         children: [
-          // Chat Messages Area
+          // Chat Messages Area with FAQ quick replies as header so entire view scrolls
           Expanded(
-            child: messages.isEmpty
-                ? _buildEmptyState()
-                : ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.all(20),
-                    itemCount: messages.length,
-                    itemBuilder: (context, index) {
-                      final message = messages[index];
+            child: ListView.builder(
+              controller: _scrollController,
+              padding: const EdgeInsets.all(20),
+              itemCount: messages.isEmpty ? 2 : messages.length + 1,
+              itemBuilder: (context, index) {
+                // Header: FAQ quick replies
+                if (index == 0) {
+                  // Constrain quick replies height so it won't push chat out of view.
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: SizedBox(
+                      // adjust max height as needed for your design
+                      height: 160,
+                      child: SingleChildScrollView(
+                        child: _buildFaqQuickReplies(),
+                      ),
+                    ),
+                  );
+                }
 
-                      // Tambahkan date badge jika hari berbeda
-                      List<Widget> children = [];
-                      if (index == 0 ||
-                          !_isSameDay(
-                            messages[index - 1].timestamp,
-                            message.timestamp,
-                          )) {
-                        children.add(_buildDateBadge(message.timestamp));
-                        children.add(const SizedBox(height: 20));
-                      }
+                // If no messages, show empty state below quick replies
+                if (messages.isEmpty) {
+                  return _buildEmptyState();
+                }
 
-                      if (message.isLoading) {
-                        children.add(_buildLoadingBubble());
-                      } else if (message.sender == 'user') {
-                        children.add(_buildUserMessage(message));
-                      } else {
-                        children.add(_buildBotMessage(message));
-                      }
+                final message = messages[index - 1];
 
-                      children.add(const SizedBox(height: 16));
+                // Tambahkan date badge jika hari berbeda
+                List<Widget> children = [];
+                if (index == 1 ||
+                    !_isSameDay(
+                      messages[index - 2].timestamp,
+                      message.timestamp,
+                    )) {
+                  children.add(_buildDateBadge(message.timestamp));
+                  children.add(const SizedBox(height: 20));
+                }
 
-                      return Column(children: children);
-                    },
-                  ),
+                if (message.isLoading) {
+                  children.add(_buildLoadingBubble());
+                } else if (message.sender == 'user') {
+                  children.add(_buildUserMessage(message));
+                } else {
+                  children.add(_buildBotMessage(message));
+                }
+
+                children.add(const SizedBox(height: 16));
+
+                return Column(children: children);
+              },
+            ),
           ),
 
           // Bottom Input Area
@@ -427,6 +487,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
             child: Consumer(
               builder: (context, watch, _) {
                 return Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(
                       child: Container(
@@ -440,15 +501,16 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
                           border: Border.all(color: AppColors.grayForm),
                         ),
                         child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            const Icon(
-                              Icons.message_outlined,
-                              color: AppColors.textSecondary,
-                            ),
-                            const SizedBox(width: 12),
                             Expanded(
                               child: TextField(
                                 controller: _messageController,
+                                keyboardType: TextInputType.multiline,
+                                textInputAction: TextInputAction.newline,
+                                minLines: 1,
+                                maxLines: 4,
+                                textAlignVertical: TextAlignVertical.top,
                                 decoration: const InputDecoration(
                                   hintText: 'Ketik pertanyaanmu di sini...',
                                   hintStyle: TextStyle(
@@ -457,7 +519,6 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
                                   ),
                                   border: InputBorder.none,
                                 ),
-                                onSubmitted: _handleSendMessage,
                               ),
                             ),
                             GestureDetector(
@@ -489,12 +550,78 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
     );
   }
 
+  Widget _buildFaqQuickReplies() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: _faqQuickReplySections.map((section) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  section.title,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: section.questions
+                      .map((question) => _buildFaqChip(question))
+                      .toList(),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildFaqChip(String question) {
+    return InkWell(
+      onTap: () => _sendQuickQuestion(question),
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE8F5E9),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: AppColors.primaryGreen.withValues(alpha: 0.2),
+          ),
+        ),
+        child: Text(
+          question,
+          style: const TextStyle(
+            fontSize: 13,
+            color: AppColors.primaryGreen,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+
   void _handleSendMessage([String? value]) {
     final message = _messageController.text.trim();
     if (message.isNotEmpty) {
       _messageController.clear();
       ref.read(chatMessagesProvider.notifier).sendMessage(message);
     }
+  }
+
+  void _sendQuickQuestion(String question) {
+    _messageController.text = question;
+    FocusScope.of(context).unfocus();
+    _handleSendMessage();
   }
 
   bool _isSameDay(DateTime date1, DateTime date2) {
