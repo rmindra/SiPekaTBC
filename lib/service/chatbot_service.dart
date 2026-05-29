@@ -21,7 +21,8 @@ class ChatbotService {
 
         if (confidence >= faqConfidenceThreshold && answer.isNotEmpty) {
           print(
-              '[CHATBOT] FAQ match found! Confidence: $confidence, Answer: $answer');
+            '[CHATBOT] FAQ match found! Confidence: $confidence, Answer: $answer',
+          );
           return ChatMessage.bot(
             message: answer,
             timestamp: DateTime.now(),
@@ -46,16 +47,86 @@ class ChatbotService {
   /// Memanggil RPC 'match_faq' untuk mencari jawaban di FAQ database
   Future<Map<String, dynamic>?> _matchFAQ(String userMessage) async {
     try {
-      final response = await supabase.rpc(
-        'match_faq',
-        params: {'query_text': userMessage},
-      );
+      // Try common parameter names used by the DB function.
+      final paramVariants = [
+        {'query_text': userMessage},
+        {'user_message': userMessage},
+        {'text': userMessage},
+      ];
 
-      if (response != null && response is Map) {
-        return {
-          'answer': response['answer'] ?? '',
-          'confidence': (response['similarity'] ?? 0.0) as double,
-        };
+      dynamic response;
+      for (final params in paramVariants) {
+        try {
+          print('[FAQ] Trying RPC with params: $params');
+          response = await supabase.rpc('match_faq', params: params);
+          print('[FAQ] RPC raw response for $params: $response');
+          if (response != null) break;
+        } catch (e) {
+          print('[FAQ] RPC error with params $params: $e');
+          // If this param name failed, try next one.
+          continue;
+        }
+      }
+
+      if (response == null) return null;
+
+      // Response can be Map, List, nested List, or even a string representation.
+      Map<String, dynamic>? row;
+      String? extractedAnswer;
+      double confidence = 0.0;
+
+      if (response is Map) {
+        row = Map<String, dynamic>.from(response);
+      } else if (response is List && response.isNotEmpty) {
+        final first = response.first;
+        if (first is Map) {
+          row = Map<String, dynamic>.from(first);
+        } else if (first is List && first.length >= 2) {
+          // e.g. returned as array [id, answer]
+          final maybeAnswer = first[1];
+          if (maybeAnswer is String) extractedAnswer = maybeAnswer;
+        } else if (first is String) {
+          // sometimes Postgres text output may be a tuple-like string
+          final s = first;
+          final m = RegExp(r"'([^']{1,})'").firstMatch(s);
+          if (m != null) extractedAnswer = m.group(1);
+        }
+      } else if (response is String) {
+        final s = response;
+        final m = RegExp(r"'([^']{1,})'").firstMatch(s);
+        if (m != null) extractedAnswer = m.group(1);
+      }
+
+      // If we have a row map, try to extract answer/confidence from common keys
+      if (row != null) {
+        if (row.containsKey('answer')) {
+          final a = row['answer'];
+          if (a is String) extractedAnswer = a;
+        }
+
+        // some implementations return id, answer as unnamed columns
+        if (extractedAnswer == null) {
+          // pick the first string-like value that looks like an answer
+          for (final v in row.values) {
+            if (v is String && v.trim().isNotEmpty) {
+              extractedAnswer = v;
+              break;
+            }
+            if (v is List && v.isNotEmpty && v.first is String) {
+              extractedAnswer = v.first as String;
+              break;
+            }
+          }
+        }
+
+        // confidence similarities
+        final rawConf = row['similarity'] ?? row['confidence'];
+        if (rawConf is num) confidence = rawConf.toDouble();
+        if (rawConf is String) confidence = double.tryParse(rawConf) ?? 0.0;
+      }
+
+      if (extractedAnswer != null && extractedAnswer.isNotEmpty) {
+        return {'answer': extractedAnswer, 'confidence': confidence};
       }
 
       return null;
@@ -72,10 +143,11 @@ class ChatbotService {
 
       final response = await supabase.functions.invoke(
         'gemini-chat',
-        body: {'message': userMessage},
+        body: {'name': 'Functions', 'message': userMessage},
       );
 
-      final String geminiAnswer = response.data['reply'] ?? 'Maaf, tidak ada respons.';
+      final String geminiAnswer =
+          response.data['reply'] ?? 'Maaf, tidak ada respons.';
       print('[GEMINI] Response received: $geminiAnswer');
 
       return ChatMessage.bot(
@@ -95,11 +167,16 @@ class ChatbotService {
   }
 
   /// TODO SB-30: Simpan chat ke database dengan source info
-  Future<void> saveChatToDatabase(ChatMessage userMessage, ChatMessage botResponse) async {
+  Future<void> saveChatToDatabase(
+    ChatMessage userMessage,
+    ChatMessage botResponse,
+  ) async {
     try {
       print('[DB] Saving chat to database...');
       print('[DB] User message: ${userMessage.message}');
-      print('[DB] Bot response from ${botResponse.source}: ${botResponse.message}');
+      print(
+        '[DB] Bot response from ${botResponse.source}: ${botResponse.message}',
+      );
 
       // Implementasi penyimpanan ke database akan dilakukan di SB-30
       // Gunakan kolom 'source' untuk menyimpan MessageSource (faq, gemini_ai, etc)
