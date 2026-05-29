@@ -1,13 +1,35 @@
 import 'package:sipekatbc/models/chat_message_model.dart';
+import 'package:sipekatbc/models/chat_limit_info_model.dart';
+import 'package:sipekatbc/models/chatbot_reply_model.dart';
 import 'package:sipekatbc/service/supabase_client.dart';
 
 const double faqConfidenceThreshold = 0.7;
 
 class ChatbotService {
+  /// Ambil dan konsumsi kuota chat dari server sebelum proses chat dimulai.
+  Future<ChatLimitInfo> consumeChatQuota() async {
+    try {
+      final session = supabase.auth.currentSession;
+      if (session == null) {
+        return ChatLimitInfo.blocked(
+          message: 'Silakan login dulu untuk memakai fitur chat.',
+        );
+      }
+
+      final response = await supabase.rpc('consume_chat_quota');
+      return ChatLimitInfo.fromRpc(response);
+    } catch (e) {
+      print('[LIMIT] Error checking quota: $e');
+      return ChatLimitInfo.blocked(
+        message: 'Gagal mengecek limit chat. Silakan coba lagi nanti.',
+      );
+    }
+  }
+
   /// Menangani hybrid chatbot flow:
   /// 1. Pertama cek FAQ pakai RPC 'match_faq'
-  /// 2. Jika tidak ada/confidence rendah, panggil Gemini Edge Function
-  Future<ChatMessage> processMessage(String userMessage) async {
+  /// 2. Jika tidak ada/confidence rendah, cek kuota lalu panggil Gemini Edge Function
+  Future<ChatbotReply> processMessage(String userMessage) async {
     try {
       print('[CHATBOT] Processing message: $userMessage');
 
@@ -23,23 +45,43 @@ class ChatbotService {
           print(
             '[CHATBOT] FAQ match found! Confidence: $confidence, Answer: $answer',
           );
-          return ChatMessage.bot(
-            message: answer,
-            timestamp: DateTime.now(),
-            source: MessageSource.faq,
+          return ChatbotReply(
+            message: ChatMessage.bot(
+              message: answer,
+              timestamp: DateTime.now(),
+              source: MessageSource.faq,
+            ),
           );
         }
       }
 
-      // Step 2: Jika FAQ tidak cocok/kosong, gunakan Gemini sebagai fallback
-      print('[CHATBOT] No suitable FAQ found. Falling back to Gemini...');
-      return await _getGeminiResponse(userMessage);
+      // Step 2: Jika FAQ tidak cocok/kosong, cek kuota Gemini dulu.
+      print(
+        '[CHATBOT] No suitable FAQ found. Checking bot quota before Gemini...',
+      );
+      final limitInfo = await consumeChatQuota();
+      if (!limitInfo.allowed) {
+        return ChatbotReply(
+          message: ChatMessage.bot(
+            message: limitInfo.message,
+            timestamp: DateTime.now(),
+            source: MessageSource.user,
+          ),
+          limitInfo: limitInfo,
+        );
+      }
+
+      // Step 3: Jika kuota aman, gunakan Gemini sebagai fallback
+      final geminiResponse = await _getGeminiResponse(userMessage);
+      return ChatbotReply(message: geminiResponse, limitInfo: limitInfo);
     } catch (e) {
       print('[CHATBOT] Error: $e');
-      return ChatMessage.bot(
-        message: 'Maaf, terjadi kesalahan. Silakan coba lagi nanti.',
-        timestamp: DateTime.now(),
-        source: MessageSource.user,
+      return ChatbotReply(
+        message: ChatMessage.bot(
+          message: 'Maaf, terjadi kesalahan. Silakan coba lagi nanti.',
+          timestamp: DateTime.now(),
+          source: MessageSource.user,
+        ),
       );
     }
   }

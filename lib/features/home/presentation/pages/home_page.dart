@@ -24,7 +24,7 @@ class HomePage extends StatelessWidget {
             const SizedBox(height: 24),
             _buildChatbotCard(context),
             const SizedBox(height: 24),
-            _buildMenuGrid(),
+            _buildMenuGrid(context),
             const SizedBox(height: 32),
             _buildEducationSection(context),
             const SizedBox(height: 20),
@@ -148,46 +148,66 @@ class HomePage extends StatelessWidget {
   }
 
   // --- MENU GRID ---
-  Widget _buildMenuGrid() {
+  Widget _buildMenuGrid(BuildContext context) {
     final List<Map<String, dynamic>> menus = [
-      {'icon': Icons.search, 'label': 'Kenali\nGejala'},
-      {'icon': Icons.coronavirus_outlined, 'label': 'Cara\nPenularan'},
-      {'icon': Icons.compare_arrows, 'label': 'Mitos vs\nFakta'},
-      {'icon': Icons.shield_outlined, 'label': 'Pencegahan'},
+      {
+        'icon': Icons.search,
+        'label': 'Kenali\nGejala',
+        'faqSection': 'Kenali Gejala',
+      },
+      {
+        'icon': Icons.coronavirus_outlined,
+        'label': 'Cara\nPenularan',
+        'faqSection': 'Cara Penularan',
+      },
+      {
+        'icon': Icons.compare_arrows,
+        'label': 'Mitos vs\nFakta',
+        'faqSection': 'Mitos vs Fakta',
+      },
+      {
+        'icon': Icons.shield_outlined,
+        'label': 'Pencegahan',
+        'faqSection': 'Pencegahan',
+      },
     ];
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: menus.map((menu) {
-        return Column(
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                color: const Color(
-                  0xFFE3E9E8,
-                ), // Menggunakan kode warna dari kamu
-                borderRadius: BorderRadius.circular(16),
+        return InkWell(
+          onTap: () => context.push('/chatbot', extra: menu['faqSection']),
+          borderRadius: BorderRadius.circular(16),
+          child: Column(
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: const Color(
+                    0xFFE3E9E8,
+                  ), // Menggunakan kode warna dari kamu
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(
+                  menu['icon'],
+                  color: AppColors.primaryGreen,
+                  size: 28,
+                ),
               ),
-              child: Icon(
-                menu['icon'],
-                color: AppColors.primaryGreen,
-                size: 28,
+              const SizedBox(height: 10),
+              Text(
+                menu['label'],
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                  height: 1.3,
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              menu['label'],
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-                height: 1.3,
-              ),
-            ),
-          ],
+            ],
+          ),
         );
       }).toList(),
     );

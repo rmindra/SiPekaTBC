@@ -51,7 +51,11 @@ GoRouter createRouter(String initialRoute) {
       ),
       GoRoute(
         path: '/chatbot',
-        builder: (context, state) => const ChatbotPage(),
+        builder: (context, state) => ChatbotPage(
+          initialFaqSection: state.extra is String
+              ? state.extra as String
+              : null,
+        ),
       ),
       GoRoute(
         path: '/education',

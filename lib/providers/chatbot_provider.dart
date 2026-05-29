@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sipekatbc/models/chat_limit_info_model.dart';
 import 'package:sipekatbc/models/chat_message_model.dart';
 import 'package:sipekatbc/service/chatbot_service.dart';
 
@@ -8,8 +9,23 @@ final chatbotServiceProvider = Provider((ref) => ChatbotService());
 // Provider untuk daftar pesan chat (State Management)
 final chatMessagesProvider =
     NotifierProvider<ChatMessagesNotifier, List<ChatMessage>>(() {
-  return ChatMessagesNotifier();
-});
+      return ChatMessagesNotifier();
+    });
+
+/// Status limit chatbot yang ditampilkan di UI.
+final chatLimitInfoProvider =
+    NotifierProvider<ChatLimitInfoNotifier, ChatLimitInfo?>(() {
+      return ChatLimitInfoNotifier();
+    });
+
+class ChatLimitInfoNotifier extends Notifier<ChatLimitInfo?> {
+  @override
+  ChatLimitInfo? build() => null;
+
+  void clear() {
+    state = null;
+  }
+}
 
 // Notifier untuk manage state pesan chat
 class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
@@ -22,7 +38,7 @@ class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
   }
 
   /// Tambahkan pesan user dan dapatkan respons bot
-  Future<void> sendMessage(String message) async {
+  Future<bool> sendMessage(String message) async {
     // 1. Tambahkan pesan user ke daftar
     final userMessage = ChatMessage.user(
       message: message,
@@ -37,14 +53,26 @@ class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
 
     try {
       // 3. Dapatkan respons bot (FAQ atau Gemini)
-      final botResponse = await _chatbotService.processMessage(message);
+      final reply = await _chatbotService.processMessage(message);
+      final botResponse = reply.message;
+
+      if (reply.message?.source == MessageSource.faq) {
+        ref.read(chatLimitInfoProvider.notifier).state = null;
+      } else if (reply.limitInfo != null) {
+        ref.read(chatLimitInfoProvider.notifier).state = reply.limitInfo;
+      }
 
       // 4. Hapus loading indicator dan tambahkan respons bot
       state = state.where((msg) => !msg.isLoading).toList();
-      state = [...state, botResponse];
+      if (botResponse != null) {
+        state = [...state, botResponse];
+      }
 
       // 5. Simpan ke database (TODO SB-30)
-      await _chatbotService.saveChatToDatabase(userMessage, botResponse);
+      if (botResponse != null) {
+        await _chatbotService.saveChatToDatabase(userMessage, botResponse);
+      }
+      return true;
     } catch (e) {
       print('[PROVIDER] Error: $e');
       // Hapus loading indicator jika ada error
@@ -57,14 +85,16 @@ class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
           message: 'Maaf, terjadi kesalahan. Silakan coba lagi.',
           timestamp: DateTime.now(),
           source: MessageSource.user,
-        )
+        ),
       ];
+      return true;
     }
   }
 
   /// Clear semua pesan (reset chat)
   void clearMessages() {
     state = [];
+    ref.read(chatLimitInfoProvider.notifier).state = null;
   }
 
   /// Tambahkan initial greeting message
@@ -81,4 +111,3 @@ class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
     }
   }
 }
-
