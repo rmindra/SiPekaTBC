@@ -22,7 +22,7 @@ class HomePage extends StatelessWidget {
           children: [
             _buildGreetingSection(),
             const SizedBox(height: 24),
-            _buildChatbotCard(),
+            _buildChatbotCard(context),
             const SizedBox(height: 24),
             _buildMenuGrid(),
             const SizedBox(height: 32),
@@ -31,7 +31,7 @@ class HomePage extends StatelessWidget {
           ],
         ),
       ),
-      floatingActionButton: _buildCenterFAB(),
+      floatingActionButton: _buildCenterFAB(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: _buildBottomNav(context),
     );
@@ -103,7 +103,7 @@ class HomePage extends StatelessWidget {
   }
 
   // --- CHATBOT CARD ---
-  Widget _buildChatbotCard() {
+  Widget _buildChatbotCard(BuildContext context) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(24),
@@ -126,7 +126,7 @@ class HomePage extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           ElevatedButton.icon(
-            onPressed: () {},
+            onPressed: () => context.push('/chatbot'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryGreen,
               foregroundColor: Colors.white,
@@ -416,13 +416,13 @@ class HomePage extends StatelessWidget {
   }
 
   // --- FLOATING ACTION BUTTON ---
-  Widget _buildCenterFAB() {
+  Widget _buildCenterFAB(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(top: 30),
       height: 65,
       width: 65,
       child: FloatingActionButton(
-        onPressed: () {},
+        onPressed: () => context.push('/chatbot'),
         backgroundColor: AppColors.primaryGreen,
         elevation: 4,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),

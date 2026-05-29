@@ -2,6 +2,13 @@ import 'package:sipekatbc/service/supabase_client.dart';
 
 import 'models/article_model.dart';
 
+class ReadingHistoryItem {
+  final Article article;
+  final DateTime lastReadAt;
+
+  const ReadingHistoryItem({required this.article, required this.lastReadAt});
+}
+
 class ArticleRepository {
   final _client = supabase;
 
@@ -98,6 +105,30 @@ class ArticleRepository {
     }, onConflict: 'user_id,article_id');
   }
 
+  Future<int> fetchWeeklyReadCount() async {
+    final user = _client.auth.currentUser;
+
+    if (user == null) {
+      return 0;
+    }
+
+    final now = DateTime.now();
+    final startOfWeek = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: now.weekday - 1));
+
+    final res = await _client
+        .from('reading_history')
+        .select('article_id')
+        .eq('user_id', user.id)
+        .eq('progress', 1)
+        .gte('last_read_at', startOfWeek.toIso8601String());
+
+    return (res as List).length;
+  }
+
   Future<bool> isBookmarked(String articleId) async {
     final user = _client.auth.currentUser;
 
@@ -112,6 +143,48 @@ class ArticleRepository {
         .eq('article_id', articleId);
 
     return (res as List).isNotEmpty;
+  }
+
+  Future<List<ReadingHistoryItem>> fetchReadingHistory() async {
+    final user = _client.auth.currentUser;
+
+    if (user == null) {
+      return [];
+    }
+
+    final rows = await _client
+        .from('reading_history')
+        .select('article_id, last_read_at, progress')
+        .eq('user_id', user.id)
+        .eq('progress', 1)
+        .order('last_read_at', ascending: false);
+
+    final historyRows = rows as List;
+    final result = <ReadingHistoryItem>[];
+
+    for (final row in historyRows) {
+      final data = row as Map<String, dynamic>;
+      final articleId = data['article_id'] as String?;
+      final lastReadAtRaw = data['last_read_at'] as String?;
+
+      if (articleId == null || lastReadAtRaw == null) {
+        continue;
+      }
+
+      try {
+        final article = await fetchArticleById(articleId);
+        result.add(
+          ReadingHistoryItem(
+            article: article,
+            lastReadAt: DateTime.parse(lastReadAtRaw),
+          ),
+        );
+      } catch (_) {
+        continue;
+      }
+    }
+
+    return result;
   }
 
   Future<bool> toggleBookmark(String articleId) async {

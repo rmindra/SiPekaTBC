@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:sipekatbc/core/constants/app_colors.dart';
 import 'package:sipekatbc/core/session/user_session.dart';
 import 'package:sipekatbc/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:sipekatbc/features/education/data/article_repository.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -15,7 +16,9 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final AuthController _authController = AuthController();
   final ImagePicker _imagePicker = ImagePicker();
+  final ArticleRepository _articleRepository = ArticleRepository();
   bool _isUploadingAvatar = false;
+  int _weeklyReadCount = 0;
 
   @override
   void initState() {
@@ -25,13 +28,17 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _refreshProfile() async {
     final profile = await _authController.fetchProfile();
+    final weeklyReadCount = await _articleRepository.fetchWeeklyReadCount();
+
     if (!mounted) return;
 
     if (profile != null) {
       UserSession.currentUser = profile;
     }
 
-    setState(() {});
+    setState(() {
+      _weeklyReadCount = weeklyReadCount;
+    });
   }
 
   @override
@@ -55,7 +62,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         ),
       ),
-      floatingActionButton: _buildCenterFAB(),
+      floatingActionButton: _buildCenterFAB(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: _buildBottomNav(context),
     );
@@ -198,21 +205,21 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
                 const SizedBox(height: 4),
                 RichText(
-                  text: const TextSpan(
+                  text: TextSpan(
                     style: TextStyle(
                       fontSize: 13,
                       color: AppColors.textSecondary,
                     ),
                     children: [
-                      TextSpan(text: 'Kamu telah membaca '),
+                      const TextSpan(text: 'Kamu telah membaca '),
                       TextSpan(
-                        text: '4 Artikel',
-                        style: TextStyle(
+                        text: '$_weeklyReadCount Artikel',
+                        style: const TextStyle(
                           color: AppColors.primaryGreen,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      TextSpan(text: ' minggu ini!'),
+                      const TextSpan(text: ' minggu ini!'),
                     ],
                   ),
                 ),
@@ -236,12 +243,16 @@ class _ProfilePageState extends State<ProfilePage> {
           context.push('/riwayat');
         }),
         const SizedBox(height: 12),
-        _buildMenuListItem(Icons.info_outline, 'Tentang SiPekaTBC', () {}),
+        _buildMenuListItem(
+          Icons.info_outline,
+          'Tentang SiPekaTBC',
+          () => context.push('/tentang'),
+        ),
         const SizedBox(height: 12),
         _buildMenuListItem(
           Icons.health_and_safety_outlined,
           'Syarat & Ketentuan /\nDisclaimer Medis',
-          () {},
+          () => context.push('/tnc'),
         ),
       ],
     );
@@ -313,13 +324,13 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   // --- FLOATING ACTION BUTTON ---
-  Widget _buildCenterFAB() {
+  Widget _buildCenterFAB(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(top: 30),
       height: 65,
       width: 65,
       child: FloatingActionButton(
-        onPressed: () {},
+        onPressed: () => context.push('/chatbot'),
         backgroundColor: AppColors.primaryGreen,
         elevation: 4,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),

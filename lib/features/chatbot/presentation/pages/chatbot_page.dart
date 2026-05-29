@@ -1,50 +1,136 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sipekatbc/core/constants/app_colors.dart';
+import 'package:sipekatbc/models/chat_message_model.dart';
+import 'package:sipekatbc/providers/chatbot_provider.dart';
+import 'package:intl/intl.dart';
 
-class ChatbotPage extends StatelessWidget {
+class ChatbotPage extends ConsumerStatefulWidget {
   const ChatbotPage({super.key});
 
   @override
+  ConsumerState<ChatbotPage> createState() => _ChatbotPageState();
+}
+
+class _ChatbotPageState extends ConsumerState<ChatbotPage> {
+  late TextEditingController _messageController;
+  late ScrollController _scrollController;
+
+  @override
+  void initState() {
+    super.initState();
+    _messageController = TextEditingController();
+    _scrollController = ScrollController();
+
+    // Initialize greeting message
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(chatMessagesProvider.notifier).addInitialGreeting();
+    });
+  }
+
+  @override
+  void dispose() {
+    _messageController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final messages = ref.watch(chatMessagesProvider);
+
+    // Auto scroll ketika ada pesan baru
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToBottom();
+    });
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA), // Background abu-abu sangat muda/putih
+      backgroundColor: const Color(0xFFF8F9FA),
       appBar: _buildAppBar(context),
       body: Column(
         children: [
-          // Area Chat (Scrollable)
+          // Chat Messages Area
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                _buildDateBadge('Hari ini'),
-                const SizedBox(height: 20),
-                _buildBotMessage(
-                  message: 'Halo! Saya SiPeka. Ada yang ingin kamu tanyakan seputar TBC hari ini?',
-                  time: '09:41',
-                ),
-                const SizedBox(height: 16),
-                _buildUserMessage(
-                  message: 'Apa saja gejala awal TBC?',
-                  time: '09:42',
-                ),
-                const SizedBox(height: 16),
-                _buildBotMessage(
-                  message: 'Gejala awal TBC yang paling umum meliputi:\n\n•  Batuk berdahak lebih dari 2 minggu\n•  Demam ringan yang hilang timbul\n•  Keringat malam tanpa sebab jelas\n•  Penurunan berat badan drastis',
-                  time: '09:42',
-                ),
-              ],
-            ),
+            child: messages.isEmpty
+                ? _buildEmptyState()
+                : ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.all(20),
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) {
+                      final message = messages[index];
+
+                      // Tambahkan date badge jika hari berbeda
+                      List<Widget> children = [];
+                      if (index == 0 ||
+                          !_isSameDay(
+                            messages[index - 1].timestamp,
+                            message.timestamp,
+                          )) {
+                        children.add(_buildDateBadge(message.timestamp));
+                        children.add(const SizedBox(height: 20));
+                      }
+
+                      if (message.isLoading) {
+                        children.add(_buildLoadingBubble());
+                      } else if (message.sender == 'user') {
+                        children.add(_buildUserMessage(message));
+                      } else {
+                        children.add(_buildBotMessage(message));
+                      }
+
+                      children.add(const SizedBox(height: 16));
+
+                      return Column(children: children);
+                    },
+                  ),
           ),
 
-          // Area Bawah (Disclaimer, Suggestions, Input)
+          // Bottom Input Area
           _buildBottomInputArea(),
         ],
       ),
     );
   }
 
-  // --- APP BAR ---
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.smart_toy, size: 64, color: AppColors.grayIcon),
+          const SizedBox(height: 16),
+          const Text(
+            'Mulai obrolan dengan Dr. Peka',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Tanyakan tentang TBC dan kesehatan Anda',
+            style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+
   PreferredSizeWidget _buildAppBar(BuildContext context) {
     return AppBar(
       backgroundColor: Colors.white,
@@ -55,11 +141,10 @@ class ChatbotPage extends StatelessWidget {
         icon: const Icon(Icons.arrow_back, color: AppColors.primaryGreen),
         onPressed: () => context.pop(),
       ),
-      // --- DUA BARIS INI YANG MEMBUATNYA KE TENGAH ---
       centerTitle: true,
       titleSpacing: 0,
       title: Row(
-        mainAxisSize: MainAxisSize.min, // <--- Memastikan Row-nya pas di tengah
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
             padding: const EdgeInsets.all(8),
@@ -87,7 +172,7 @@ class ChatbotPage extends StatelessWidget {
                     width: 8,
                     height: 8,
                     decoration: const BoxDecoration(
-                      color: Color(0xFF4CAF50), // Hijau terang untuk status online
+                      color: Color(0xFF4CAF50),
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -105,15 +190,11 @@ class ChatbotPage extends StatelessWidget {
           ),
         ],
       ),
-      // --- Menambahkan kotak kosong di kanan agar benar-benar seimbang (optional) ---
-      actions: const [
-        SizedBox(width: 48), // Selebar IconButton leading
-      ],
+      actions: const [SizedBox(width: 48)],
     );
   }
 
-  // --- BADGE TANGGAL ---
-  Widget _buildDateBadge(String date) {
+  Widget _buildDateBadge(DateTime date) {
     return Center(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -122,24 +203,36 @@ class ChatbotPage extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
         ),
         child: Text(
-          date,
-          style: const TextStyle(
-            fontSize: 12,
-            color: AppColors.textSecondary,
-          ),
+          _formatDate(date),
+          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
       ),
     );
   }
 
-  // --- BUBBLE CHAT BOT ---
-  Widget _buildBotMessage({required String message, required String time}) {
+  Widget _buildBotMessage(ChatMessage message) {
+    String sourceLabel = '';
+    Color sourceColor = AppColors.primaryGreen;
+
+    switch (message.source) {
+      case MessageSource.faq:
+        sourceLabel = ' 📚 FAQ';
+        sourceColor = Color(0xFF4CAF50);
+        break;
+      case MessageSource.geminiAi:
+        sourceLabel = ' ✨ Gemini AI';
+        sourceColor = Color(0xFF9C27B0);
+        break;
+      default:
+        sourceLabel = '';
+    }
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         // Avatar Bot
         Container(
-          margin: const EdgeInsets.only(bottom: 20), // Angkat sedikit dari waktu
+          margin: const EdgeInsets.only(bottom: 20),
           padding: const EdgeInsets.all(6),
           decoration: const BoxDecoration(
             color: AppColors.primaryGreen,
@@ -154,18 +247,21 @@ class ChatbotPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 decoration: const BoxDecoration(
                   color: AppColors.primaryGreen,
                   borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(4), // Siku di kiri atas
+                    topLeft: Radius.circular(4),
                     topRight: Radius.circular(20),
                     bottomLeft: Radius.circular(20),
                     bottomRight: Radius.circular(20),
                   ),
                 ),
                 child: Text(
-                  message,
+                  message.message,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 15,
@@ -174,42 +270,62 @@ class ChatbotPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                time,
-                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              Row(
+                children: [
+                  Text(
+                    _formatTime(message.timestamp),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  if (sourceLabel.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      sourceLabel,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: sourceColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
           ),
         ),
-        const SizedBox(width: 40), // Jarak agar tidak mentok kanan
+        const SizedBox(width: 40),
       ],
     );
   }
 
-  // --- BUBBLE CHAT USER ---
-  Widget _buildUserMessage({required String message, required String time}) {
+  Widget _buildUserMessage(ChatMessage message) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        const SizedBox(width: 60), // Jarak agar tidak mentok kiri
+        const SizedBox(width: 60),
         Flexible(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 decoration: const BoxDecoration(
-                  color: Color(0xFFE2E6E9), // Abu-abu terang
+                  color: Color(0xFFE2E6E9),
                   borderRadius: BorderRadius.only(
                     topLeft: Radius.circular(20),
-                    topRight: Radius.circular(4), // Siku di kanan atas
+                    topRight: Radius.circular(4),
                     bottomLeft: Radius.circular(20),
                     bottomRight: Radius.circular(20),
                   ),
                 ),
                 child: Text(
-                  message,
+                  message.message,
                   style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 15,
@@ -219,8 +335,11 @@ class ChatbotPage extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                time,
-                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                _formatTime(message.timestamp),
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -229,7 +348,57 @@ class ChatbotPage extends StatelessWidget {
     );
   }
 
-  // --- AREA BAWAH (INPUT & SUGGESTIONS) ---
+  Widget _buildLoadingBubble() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 20),
+          padding: const EdgeInsets.all(6),
+          decoration: const BoxDecoration(
+            color: AppColors.primaryGreen,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.smart_toy, color: Colors.white, size: 16),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: const BoxDecoration(
+              color: AppColors.primaryGreen,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(4),
+                topRight: Radius.circular(20),
+                bottomLeft: Radius.circular(20),
+                bottomRight: Radius.circular(20),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    strokeWidth: 2,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  'Dr. Peka sedang berpikir...',
+                  style: TextStyle(color: Colors.white, fontSize: 14),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 40),
+      ],
+    );
+  }
+
   Widget _buildBottomInputArea() {
     return Container(
       padding: const EdgeInsets.only(top: 12, bottom: 20),
@@ -247,24 +416,7 @@ class ChatbotPage extends StatelessWidget {
             child: Text(
               'SiPeka bukan pengganti diagnosis dokter. Segera kunjungi\npuskesmas jika gejala memburuk.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Suggestions (Horizontal Scroll)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                _buildSuggestionChip('Apa itu TBC?'),
-                _buildSuggestionChip('Gejala Awal'),
-                _buildSuggestionChip('Apakah TBC bisa sembuh?'),
-              ],
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
             ),
           ),
           const SizedBox(height: 16),
@@ -272,45 +424,64 @@ class ChatbotPage extends StatelessWidget {
           // Input Field
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF2F6F6), // Abu-abu kehijauan
-                      borderRadius: BorderRadius.circular(30),
-                      border: Border.all(color: AppColors.grayForm),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.add_circle_outline, color: AppColors.textSecondary),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: TextField(
-                            decoration: InputDecoration(
-                              hintText: 'Ketik pertanyaanmu di sini...',
-                              hintStyle: TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 14,
-                              ),
-                              border: InputBorder.none,
+            child: Consumer(
+              builder: (context, watch, _) {
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF2F6F6),
+                          borderRadius: BorderRadius.circular(30),
+                          border: Border.all(color: AppColors.grayForm),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.message_outlined,
+                              color: AppColors.textSecondary,
                             ),
-                          ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextField(
+                                controller: _messageController,
+                                decoration: const InputDecoration(
+                                  hintText: 'Ketik pertanyaanmu di sini...',
+                                  hintStyle: TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 14,
+                                  ),
+                                  border: InputBorder.none,
+                                ),
+                                onSubmitted: _handleSendMessage,
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: _handleSendMessage,
+                              child: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: const BoxDecoration(
+                                  color: AppColors.primaryGreen,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.send,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: const BoxDecoration(
-                            color: AppColors.primaryGreen,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.send, color: Colors.white, size: 18),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -318,23 +489,32 @@ class ChatbotPage extends StatelessWidget {
     );
   }
 
-  Widget _buildSuggestionChip(String text) {
-    return Container(
-      margin: const EdgeInsets.only(right: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.grayForm),
-      ),
-      child: Text(
-        text,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    );
+  void _handleSendMessage([String? value]) {
+    final message = _messageController.text.trim();
+    if (message.isNotEmpty) {
+      _messageController.clear();
+      ref.read(chatMessagesProvider.notifier).sendMessage(message);
+    }
+  }
+
+  bool _isSameDay(DateTime date1, DateTime date2) {
+    return date1.year == date2.year &&
+        date1.month == date2.month &&
+        date1.day == date2.day;
+  }
+
+  String _formatDate(DateTime date) {
+    if (_isSameDay(date, DateTime.now())) {
+      return 'Hari ini';
+    }
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    if (_isSameDay(date, yesterday)) {
+      return 'Kemarin';
+    }
+    return DateFormat('d MMM yyyy').format(date);
+  }
+
+  String _formatTime(DateTime date) {
+    return DateFormat('HH:mm').format(date);
   }
 }
