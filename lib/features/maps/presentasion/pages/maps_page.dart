@@ -2,9 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sipekatbc/core/constants/app_colors.dart';
 import 'package:sipekatbc/core/session/user_session.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class MapsPage extends StatelessWidget {
   const MapsPage({super.key});
+
+  Future<void> _openNearbyTbcFacilities() async {
+    final query = Uri.encodeComponent('Puskesmas');
+    final googleMapsUrl = Uri.parse(
+      'https://www.google.com/maps/search/?api=1&query=$query',
+    );
+
+    await launchUrl(googleMapsUrl, mode: LaunchMode.externalApplication);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,8 +114,8 @@ class MapsPage extends StatelessWidget {
         ),
         // Shape Lingkaran Utama
         InkWell(
-          onTap: () {
-            // TODO: Aksi ketika tombol Maps besar diklik (misal buka Google Maps API)
+          onTap: () async {
+            await _openNearbyTbcFacilities();
           },
           borderRadius: BorderRadius.circular(150),
           child: Container(
