@@ -92,7 +92,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
     _messageController = TextEditingController();
     _scrollController = ScrollController();
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (_didAutoSendInitialFaq) return;
       _didAutoSendInitialFaq = true;
 
@@ -101,10 +101,11 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
       );
       final chatNotifier = ref.read(chatMessagesProvider.notifier);
 
+      await chatNotifier.loadPersistedMessages();
+
       if (initialQuestion != null) {
-        chatNotifier.clearMessages();
         chatNotifier.sendMessage(initialQuestion);
-      } else {
+      } else if (ref.read(chatMessagesProvider).isEmpty) {
         chatNotifier.addInitialGreeting();
       }
     });
@@ -126,6 +127,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
   Widget build(BuildContext context) {
     final messages = ref.watch(chatMessagesProvider);
     final limitInfo = ref.watch(chatLimitInfoProvider);
+    final isRequestInProgress = ref.watch(chatRequestInProgressProvider);
 
     _syncLimitCountdown(limitInfo);
 
@@ -146,7 +148,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
                     child: SizedBox(
                       height: 160,
                       child: SingleChildScrollView(
-                        child: _buildFaqQuickReplies(),
+                        child: _buildFaqQuickReplies(isRequestInProgress),
                       ),
                     ),
                   );
@@ -181,7 +183,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
               },
             ),
           ),
-          _buildBottomInputArea(limitInfo),
+          _buildBottomInputArea(limitInfo, isRequestInProgress),
         ],
       ),
     );
@@ -253,7 +255,9 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
             Icons.add_comment_outlined,
             color: AppColors.primaryGreen,
           ),
-          onPressed: _startNewChat,
+          onPressed: ref.watch(chatRequestInProgressProvider)
+              ? null
+              : _startNewChat,
         ),
         const SizedBox(width: 8),
       ],
@@ -488,8 +492,12 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
     );
   }
 
-  Widget _buildBottomInputArea(ChatLimitInfo? limitInfo) {
+  Widget _buildBottomInputArea(
+    ChatLimitInfo? limitInfo,
+    bool isRequestInProgress,
+  ) {
     final isBlocked = _isBotAiBlockedNow(limitInfo);
+    final isInteractionBlocked = isBlocked || isRequestInProgress;
 
     return Container(
       padding: const EdgeInsets.only(top: 12, bottom: 20),
@@ -531,11 +539,6 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        const Icon(
-                          Icons.message_outlined,
-                          color: AppColors.textSecondary,
-                        ),
-                        const SizedBox(width: 12),
                         Expanded(
                           child: TextField(
                             controller: _messageController,
@@ -544,6 +547,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
                             minLines: 1,
                             maxLines: 4,
                             textAlignVertical: TextAlignVertical.top,
+                            enabled: !isInteractionBlocked,
                             decoration: const InputDecoration(
                               hintText: 'Ketik pertanyaanmu di sini...',
                               hintStyle: TextStyle(
@@ -555,11 +559,13 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
                           ),
                         ),
                         GestureDetector(
-                          onTap: isBlocked ? null : _handleSendMessage,
+                          onTap: isInteractionBlocked
+                              ? null
+                              : _handleSendMessage,
                           child: Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: isBlocked
+                              color: isInteractionBlocked
                                   ? AppColors.grayForm
                                   : AppColors.primaryGreen,
                               shape: BoxShape.circle,
@@ -633,7 +639,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
     );
   }
 
-  Widget _buildFaqQuickReplies() {
+  Widget _buildFaqQuickReplies(bool isInteractionBlocked) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(
@@ -692,7 +698,12 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
                     spacing: 8,
                     runSpacing: 8,
                     children: section.questions
-                        .map((question) => _buildFaqChip(question))
+                        .map(
+                          (question) => _buildFaqChip(
+                            question,
+                            isInteractionBlocked: isInteractionBlocked,
+                          ),
+                        )
                         .toList(),
                   ),
                 ],
@@ -704,14 +715,16 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
     );
   }
 
-  Widget _buildFaqChip(String question) {
+  Widget _buildFaqChip(String question, {required bool isInteractionBlocked}) {
     return InkWell(
-      onTap: () => _sendQuickQuestion(question),
+      onTap: isInteractionBlocked ? null : () => _sendQuickQuestion(question),
       borderRadius: BorderRadius.circular(999),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: const Color(0xFFF1FAF2),
+          color: isInteractionBlocked
+              ? const Color(0xFFE8F0E8)
+              : const Color(0xFFF1FAF2),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
             color: AppColors.primaryGreen.withValues(alpha: 0.28),
@@ -760,6 +773,10 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
   }
 
   Future<void> _handleSendMessage([String? value]) async {
+    if (ref.read(chatRequestInProgressProvider)) {
+      return;
+    }
+
     final message = _messageController.text.trim();
     if (message.isNotEmpty) {
       final sent = await ref
@@ -772,12 +789,20 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
   }
 
   void _sendQuickQuestion(String question) {
+    if (ref.read(chatRequestInProgressProvider)) {
+      return;
+    }
+
     _messageController.text = question;
     FocusScope.of(context).unfocus();
     _handleSendMessage();
   }
 
   void _startNewChat() {
+    if (ref.read(chatRequestInProgressProvider)) {
+      return;
+    }
+
     ref.read(chatMessagesProvider.notifier).clearMessages();
     ref.read(chatMessagesProvider.notifier).addInitialGreeting();
     ref.read(chatLimitInfoProvider.notifier).clear();
