@@ -5,6 +5,7 @@ import 'package:sipekatbc/features/education/data/article_repository.dart';
 import 'package:sipekatbc/features/education/data/models/article_model.dart';
 import 'package:sipekatbc/service/supabase_client.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'dart:async';
 
 class ArticleDetailPage extends StatefulWidget {
   final String articleId;
@@ -21,6 +22,7 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
   OverlayEntry? _messageOverlay;
   bool _isBookmarked = false;
   bool _isBookmarkLoading = true;
+  Timer? _overlayTimer;
 
   @override
   void initState() {
@@ -28,6 +30,21 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
     _articleFuture = _repository.fetchArticleById(widget.articleId);
     _repository.markRead(widget.articleId);
     _loadBookmarkStatus();
+  }
+
+  @override
+  void dispose() {
+    _overlayTimer?.cancel();
+    _messageOverlay?.remove();
+    super.dispose();
+  }
+
+  void _hideTopMessage() {
+    _overlayTimer?.cancel();
+    _overlayTimer = null;
+
+    _messageOverlay?.remove();
+    _messageOverlay = null;
   }
 
   Future<void> _loadBookmarkStatus() async {
@@ -298,31 +315,30 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
   }
 
   void _showTopMessage(String message) {
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
 
-    _messageOverlay?.remove();
-    _messageOverlay = null;
+    // Hapus overlay lama
+    _hideTopMessage();
 
     final overlay = Overlay.of(context);
 
     final entry = OverlayEntry(
       builder: (context) {
         return Positioned(
-          top: MediaQuery.of(context).padding.top + 12,
+          top: MediaQuery.of(context).padding.top + 8,
           left: 16,
           right: 16,
           child: Material(
             color: Colors.transparent,
             child: SafeArea(
               bottom: false,
-              child: AnimatedOpacity(
-                opacity: 1,
-                duration: const Duration(milliseconds: 180),
+              child: GestureDetector(
+                onTap: _hideTopMessage, // manual dismiss
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF1B5E20),
                     borderRadius: BorderRadius.circular(14),
@@ -336,7 +352,11 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline, color: Colors.white, size: 20),
+                      const Icon(
+                        Icons.info_outline,
+                        color: Colors.white,
+                        size: 20,
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -346,6 +366,16 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                           ),
+                        ),
+                      ),
+
+                      // tombol close
+                      IconButton(
+                        onPressed: _hideTopMessage,
+                        icon: const Icon(
+                          Icons.close,
+                          color: Colors.white,
+                          size: 18,
                         ),
                       ),
                     ],
@@ -361,16 +391,7 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
     _messageOverlay = entry;
     overlay.insert(entry);
 
-    Future.delayed(const Duration(seconds: 2), () {
-      if (!mounted) {
-        return;
-      }
-
-      entry.remove();
-      if (_messageOverlay == entry) {
-        _messageOverlay = null;
-      }
-    });
+    _overlayTimer = Timer(const Duration(seconds: 2), _hideTopMessage);
   }
 
   Widget _buildDate(DateTime createdAt) {

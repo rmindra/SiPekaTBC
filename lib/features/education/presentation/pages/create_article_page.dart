@@ -31,6 +31,9 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (UserSession.currentUser?.role != 'admin') {
+      return const Scaffold(body: Center(child: Text('Unauthorized')));
+    }
     return Scaffold(
       backgroundColor: Colors.white, // Background putih bersih
       appBar: _buildAppBar(context),

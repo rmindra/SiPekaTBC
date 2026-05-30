@@ -131,24 +131,25 @@ class _EducationPageState extends State<EducationPage> {
           ),
 
           // --- TAMBAHAN: Button + di pojok kanan bawah ---
-          Positioned(
-            bottom: 20,
-            right: 20,
-            child: FloatingActionButton(
-              heroTag:
-                  'add_article_btn', // Penting agar tidak bentrok dengan FAB Chatbot
-              onPressed: () async {
-                await context.push('/create-article');
-                await _refreshData();
-              },
-              backgroundColor: AppColors.primaryGreen,
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Icon(Icons.add, color: Colors.white, size: 28),
-            ),
-          ),
+          UserSession.currentUser?.role == 'admin'
+              ? Positioned(
+                  bottom: 20,
+                  right: 20,
+                  child: FloatingActionButton(
+                    heroTag: 'add_article_btn',
+                    onPressed: () async {
+                      await context.push('/create-article');
+                      await _refreshData();
+                    },
+                    backgroundColor: AppColors.primaryGreen,
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Icon(Icons.add, color: Colors.white, size: 28),
+                  ),
+                )
+              : const SizedBox.shrink(),
         ],
       ),
       floatingActionButton: _buildCenterFAB(context),
@@ -317,17 +318,43 @@ class _EducationPageState extends State<EducationPage> {
           final progress = _progressByArticleId[article.id] ?? 0;
           final coverUrl = article.coverUrl ?? '';
 
-          return InkWell(
-            onTap: () async {
-              await context.push('/article-detail/${article.id}');
-              await _refreshData();
-            },
-            child: EducationArticleCard(
-              category: article.category.toUpperCase(),
-              title: article.title,
-              isRead: progress >= 1,
-              imageUrl: coverUrl,
-            ),
+          return Stack(
+            children: [
+              InkWell(
+                onTap: () async {
+                  await context.push('/article-detail/${article.id}');
+                  await _refreshData();
+                },
+                child: EducationArticleCard(
+                  category: article.category.toUpperCase(),
+                  title: article.title,
+                  isRead: progress >= 1,
+                  imageUrl: coverUrl,
+                ),
+              ),
+
+              // Tombol delete khusus admin
+              if (UserSession.currentUser?.role == 'admin')
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: GestureDetector(
+                    onTap: () => _showDeleteDialog(article.id),
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: Colors.red,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.delete,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           );
         },
       ),
@@ -454,5 +481,50 @@ class _EducationPageState extends State<EducationPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _deleteArticle(String articleId) async {
+    try {
+      await _repository.deleteArticle(articleId);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Artikel berhasil dihapus')));
+
+      await _refreshData();
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Gagal menghapus artikel')));
+    }
+  }
+
+  Future<void> _showDeleteDialog(String articleId) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Hapus Artikel'),
+          content: const Text('Apakah kamu yakin ingin menghapus artikel ini?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+              child: const Text('Hapus'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm == true) {
+      await _deleteArticle(articleId);
+    }
   }
 }

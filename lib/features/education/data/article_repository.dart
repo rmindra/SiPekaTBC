@@ -249,4 +249,8 @@ class ArticleRepository {
 
     return articles;
   }
+
+  Future<void> deleteArticle(String articleId) async {
+    await supabase.from('articles').delete().eq('id', articleId);
+  }
 }
