@@ -74,4 +74,36 @@ class ChatMessage {
       isLoading: isLoading ?? this.isLoading,
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'message': message,
+      'sender': sender,
+      'timestamp': timestamp.toIso8601String(),
+      'source': source.name,
+      'isLoading': isLoading,
+    };
+  }
+
+  factory ChatMessage.fromJson(Map<String, dynamic> json) {
+    final sourceName = json['source']?.toString() ?? MessageSource.user.name;
+    final source = MessageSource.values.firstWhere(
+      (value) => value.name == sourceName,
+      orElse: () => MessageSource.user,
+    );
+
+    return ChatMessage(
+      id:
+          json['id']?.toString() ??
+          DateTime.now().millisecondsSinceEpoch.toString(),
+      message: json['message']?.toString() ?? '',
+      sender: json['sender']?.toString() ?? 'user',
+      timestamp:
+          DateTime.tryParse(json['timestamp']?.toString() ?? '') ??
+          DateTime.now(),
+      source: source,
+      isLoading: json['isLoading'] == true,
+    );
+  }
 }

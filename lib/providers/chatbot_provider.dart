@@ -1,7 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sipekatbc/models/chat_limit_info_model.dart';
 import 'package:sipekatbc/models/chat_message_model.dart';
 import 'package:sipekatbc/service/chatbot_service.dart';
+import 'dart:convert';
+
+const _chatHistoryStorageKey = 'chat_messages_history';
 
 // Provider untuk ChatbotService
 final chatbotServiceProvider = Provider((ref) => ChatbotService());
@@ -18,6 +22,11 @@ final chatLimitInfoProvider =
       return ChatLimitInfoNotifier();
     });
 
+final chatRequestInProgressProvider =
+    NotifierProvider<ChatRequestInProgressNotifier, bool>(() {
+      return ChatRequestInProgressNotifier();
+    });
+
 class ChatLimitInfoNotifier extends Notifier<ChatLimitInfo?> {
   @override
   ChatLimitInfo? build() => null;
@@ -27,9 +36,19 @@ class ChatLimitInfoNotifier extends Notifier<ChatLimitInfo?> {
   }
 }
 
+class ChatRequestInProgressNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setInProgress(bool value) {
+    state = value;
+  }
+}
+
 // Notifier untuk manage state pesan chat
 class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
   late ChatbotService _chatbotService;
+  bool _hasLoadedPersistedMessages = false;
 
   @override
   List<ChatMessage> build() {
@@ -37,8 +56,58 @@ class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
     return [];
   }
 
+  Future<void> loadPersistedMessages() async {
+    if (_hasLoadedPersistedMessages) return;
+    _hasLoadedPersistedMessages = true;
+
+    final prefs = await SharedPreferences.getInstance();
+    final rawMessages = prefs.getString(_chatHistoryStorageKey);
+    if (rawMessages == null || rawMessages.isEmpty) return;
+
+    try {
+      final decoded = jsonDecode(rawMessages);
+      if (decoded is! List) return;
+
+      final restoredMessages = decoded
+          .whereType<Map>()
+          .map((item) => ChatMessage.fromJson(Map<String, dynamic>.from(item)))
+          .where((message) => !message.isLoading)
+          .toList();
+
+      if (restoredMessages.isNotEmpty) {
+        state = restoredMessages;
+      }
+    } catch (e) {
+      print('[CHAT] Failed to load persisted messages: $e');
+    }
+  }
+
+  Future<void> _persistMessages() async {
+    final prefs = await SharedPreferences.getInstance();
+    final messagesToStore = state
+        .where((message) => !message.isLoading)
+        .toList();
+
+    if (messagesToStore.isEmpty) {
+      await prefs.remove(_chatHistoryStorageKey);
+      return;
+    }
+
+    final encoded = jsonEncode(
+      messagesToStore.map((message) => message.toJson()).toList(),
+    );
+    await prefs.setString(_chatHistoryStorageKey, encoded);
+  }
+
   /// Tambahkan pesan user dan dapatkan respons bot
   Future<bool> sendMessage(String message) async {
+    final inProgressNotifier = ref.read(chatRequestInProgressProvider.notifier);
+    if (inProgressNotifier.state) {
+      return false;
+    }
+
+    inProgressNotifier.setInProgress(true);
+
     // 1. Tambahkan pesan user ke daftar
     final userMessage = ChatMessage.user(
       message: message,
@@ -68,6 +137,8 @@ class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
         state = [...state, botResponse];
       }
 
+      await _persistMessages();
+
       // 5. Simpan ke database (TODO SB-30)
       if (botResponse != null) {
         await _chatbotService.saveChatToDatabase(userMessage, botResponse);
@@ -87,7 +158,10 @@ class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
           source: MessageSource.user,
         ),
       ];
+      await _persistMessages();
       return true;
+    } finally {
+      inProgressNotifier.setInProgress(false);
     }
   }
 
@@ -95,6 +169,9 @@ class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
   void clearMessages() {
     state = [];
     ref.read(chatLimitInfoProvider.notifier).state = null;
+    SharedPreferences.getInstance().then(
+      (prefs) => prefs.remove(_chatHistoryStorageKey),
+    );
   }
 
   /// Tambahkan initial greeting message
@@ -108,6 +185,7 @@ class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
           source: MessageSource.user,
         ),
       ];
+      _persistMessages();
     }
   }
 }
